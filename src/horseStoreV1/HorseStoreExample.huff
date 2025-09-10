@@ -1,0 +1,72 @@
+// send calldata -> function dispatch -> function
+
+// 60008060093d393df3 -> Contract Creation Bytecode (huffc HorseStore.huff -b)
+//  -> Runtime Bytecode
+//
+
+#define macro MAIN() = takes(0) returns(0) {
+    // 0x00                // [0]
+    // calldataload        // [calldata(32 bytes))] opcode - 35 -> on stack
+    // we have 0x0102 (bytes)
+    // cast --to-base 0x0102 bin
+    // 0b 1 00000010
+    // 0b100000010 >> 2
+    //  0b01000000 - bynary, 0x40 - hex, 64 - decimal
+    // 0b100000010 >> 4
+    //    0b010000 - bynary, 0x10 - hex, 16 - decimal
+    // shr (1C opcode) - shift right
+    // 0x0102 >> 4 = 16
+
+    // How do we cut down the calldata -> function selector
+    // 64 / 2 = 32 bytes -> right shift by 32 bytes
+    // We need to right shift 28 bytes, or 224 bits
+    // cast to-base 224 hex = 0xe0
+    // PUSH1 0xe0    // [0xe0, calldata(32 bytes)] // push 224 (0xe0) onto the stack
+    // SHR           // [function_selector] // shift right by 224 bits
+    // function_selector is now on the stack
+    // function_selector is 4 bytes long
+    // why starts from 0x00 - it tells EVM to load from the very beginning of calldata
+    0x00 calldataload 0xe0 shr  
+    // [function_selector]
+
+    // Jump -> function data associated with the function selector
+    // if f_select = updateHorseNumber -> jump to updateHorseNumber
+    // if f_select = readNumberOfHorses -> jump to readNumberOfHorses
+    // cast sig "updateHorseNumber(uint256)" = 0xcdfead2e
+    // cast sig "readNumberOfHorses()" = 0xe026c017
+
+    dup1                    // [function_selector, function_selector] dublicate the top item on the stack
+    0xcdfead2e              // [0xcdfead2e, function_selector, function_selector]
+    eq                      // [true_if_func_selector_matches, function_selector]
+
+    // jump to updateHorseNumber if true
+
+    // 000f
+    // jumpi               // [function_selector]
+
+    // jumpdest
+
+    updateJump              // [updateHorseNumberProgramCounter, true/false, function_selector]
+    jumpi                   // [function_selector]
+
+    // readNumberOfHorses function selector 0xe026c017
+    0xe026c017              // [0xe026c017, function_selector]  
+    eq                      // [true_if_func_selector_matches] 
+    readJump                // [readNumberOfHorsesProgramCounter, true/false] 
+    jumpi                   // []
+
+    0x00 0x00 revert        // if no function selector matches, revert the transaction
+
+    updateJump:
+        SET_NUMBER_OF_HORSES()
+    readJump:
+        GET_NUMBER_OF_HORSES()
+
+    // just runtime bytecode: huffc HorseStore.huff --bin-runtime = 5f3560e01c63cdfead2e1461000f575b
+
+
+}
+
+#define macro SET_NUMBER_OF_HORSES() = takes(0) returns(0) {}
+
+#define macro GET_NUMBER_OF_HORSES() = takes(0) returns(0) {}
